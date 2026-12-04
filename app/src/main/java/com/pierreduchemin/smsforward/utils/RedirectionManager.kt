@@ -5,6 +5,7 @@ import android.util.Log
 import com.pierreduchemin.smsforward.R
 import com.pierreduchemin.smsforward.data.ForwardModelRepository
 import com.pierreduchemin.smsforward.data.GlobalModelRepository
+import com.pierreduchemin.smsforward.data.SimModelRepository
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 import javax.inject.Inject
@@ -18,12 +19,18 @@ class RedirectionManager @Inject constructor(
         private val TAG by lazy { RedirectionManager::class.java.simpleName }
     }
 
-    fun onSmsReceived(context: Context, phoneNumberFrom: String, message: String) {
+    fun onSmsReceived(
+        context: Context,
+        phoneNumberFrom: String,
+        message: String,
+        sourceSubscriptionId: Int?,
+    ) {
         if (!isRedirectionActivated()) {
             Log.i(TAG, "Redirection not activated")
             return
         }
 
+        val filterBySubscription = SimModelRepository.hasMultipleActiveSims(context)
         val forwardModels = forwardModelRepository.getForwardModels()
         if (forwardModels.isEmpty()) {
             Log.i(TAG, "Nothing to redirect")
@@ -32,7 +39,13 @@ class RedirectionManager @Inject constructor(
 
         Log.d(TAG, "SMS received from $phoneNumberFrom")
         forwardModels.filter { dbForwardModel ->
-            if (dbForwardModel.isRegex) {
+            if (!dbForwardModel.matchesSubscription(
+                    sourceSubscriptionId,
+                    filterBySubscription,
+                )
+            ) {
+                false
+            } else if (dbForwardModel.isRegex) {
                 try {
                     Pattern.compile(dbForwardModel.from).matcher(phoneNumberFrom).matches()
                 } catch (e: PatternSyntaxException) {

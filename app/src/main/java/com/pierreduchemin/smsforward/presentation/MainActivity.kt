@@ -1,5 +1,6 @@
 package com.pierreduchemin.smsforward.presentation
 
+import android.Manifest
 import android.os.Bundle
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,13 +33,18 @@ class MainActivity : AppCompatActivity(), PermissionRegisterer {
 
         registerForActivityResult =
             registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-                val permissionsOk = permissions.entries.all { it.value }
+                val permissionsOk = permissions
+                    .filterKeys { it != Manifest.permission.READ_PHONE_STATE }
+                    .values
+                    .all { it }
+                val currentFragment = getCurrentFragment()
                 if (!permissionsOk) {
-                    getCurrentFragment()?.let {
+                    currentFragment?.let {
                         val fragment = it as? ErrorContract
                         fragment?.showError(R.string.addredirect_warning_permission_refused)
                     } //TODO ?:
                 }
+                (currentFragment as? PermissionSubscriber)?.onPermissionsUpdated()
             }
     }
 

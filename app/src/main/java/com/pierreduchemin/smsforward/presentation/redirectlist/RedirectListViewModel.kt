@@ -3,6 +3,7 @@ package com.pierreduchemin.smsforward.presentation.redirectlist
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pierreduchemin.smsforward.data.ForwardModelRepository
@@ -31,58 +32,87 @@ class RedirectListViewModel @Inject constructor(
 
     private var forwardModels: List<ForwardModel> = arrayListOf()
     private var globalModel: GlobalModel? = null
+    private var isCreatingDefaultGlobalModel = false
 
     private val smsReceiver = SmsReceiver()
+    private var isSmsReceiverRegistered = false
+
+    private val globalModelObserver = Observer<GlobalModel?> { model ->
+        globalModel = model
+        if (model == null) {
+            NotificationUtils.cancel(application)
+            unregisterSmsReceiver()
+            createDefaultGlobalModel()
+        } else {
+            isCreatingDefaultGlobalModel = false
+            if (model.activated) {
+                NotificationUtils.notify(application)
+                registerSmsReceiver()
+            } else {
+                NotificationUtils.cancel(application)
+                unregisterSmsReceiver()
+            }
+        }
+        notifyUpdate()
+    }
+
+    private val forwardModelsObserver = Observer<List<ForwardModel>> { models ->
+        forwardModels = models
+        notifyUpdate()
+    }
+
+    private val observedGlobalModel = globalModelRepository.observeGlobalModel()
+    private val observedForwardModels = forwardModelRepository.observeForwardModels()
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
-            forwardModels = forwardModelRepository.getForwardModels()
+        observedGlobalModel.observeForever(globalModelObserver)
+        observedForwardModels.observeForever(forwardModelsObserver)
+    }
 
-            globalModel = globalModelRepository.getGlobalModel()
-            if (globalModel == null) {
-                globalModel = setDefaultGlobalModel()
-            }
-        }
-
-        globalModelRepository.observeGlobalModel().observeForever {
-            if (it == null || !it.activated) {
-                NotificationUtils.cancel(application)
-                smsReceiver.unregisterSmsReceiver(application)
-            } else {
-                NotificationUtils.notify(application)
-                smsReceiver.registerSmsReceiver(application)
-            }
-            globalModel = it
-        }
-        forwardModelRepository.observeForwardModels().observeForever {
-            forwardModels = it
+    fun onRedirectionToggled(activated: Boolean) {
+        val currentGlobalModel = globalModel
+        if (currentGlobalModel == null) {
+            Log.w(TAG, "Cannot toggle redirection before global state is loaded")
             notifyUpdate()
+            return
         }
-    }
 
-    fun onRedirectionToggled() {
-        val localGlobalModel = globalModel!!
-        if (localGlobalModel.activated) {
-            localGlobalModel.activated = false
-            ldButtonState.value = RedirectListFragment.SwitchState.Stopped
-            viewModelScope.launch(Dispatchers.IO) {
-                globalModelRepository.updateGlobalModel(localGlobalModel)
-            }
+        val updatedGlobalModel = currentGlobalModel.copy(activated = activated)
+        globalModel = updatedGlobalModel
+        ldButtonState.value = if (activated) {
+            RedirectListFragment.SwitchState.JustEnabled
         } else {
-            localGlobalModel.activated = true
-            ldButtonState.value = RedirectListFragment.SwitchState.JustEnabled
-            viewModelScope.launch(Dispatchers.IO) {
-                globalModelRepository.updateGlobalModel(localGlobalModel)
-            }
+            RedirectListFragment.SwitchState.Stopped
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            globalModelRepository.updateGlobalModel(updatedGlobalModel)
         }
     }
 
-    private fun setDefaultGlobalModel(): GlobalModel {
-        val localGlobalModel = GlobalModel(1, activated = false, advancedMode = false)
-        viewModelScope.launch(Dispatchers.IO) {
-            globalModelRepository.insertGlobalModel(localGlobalModel)
+    private fun createDefaultGlobalModel() {
+        if (isCreatingDefaultGlobalModel) {
+            return
         }
-        return localGlobalModel
+        isCreatingDefaultGlobalModel = true
+        viewModelScope.launch(Dispatchers.IO) {
+            globalModelRepository.insertGlobalModel(
+                GlobalModel(1, activated = false, advancedMode = false)
+            )
+        }
+    }
+
+    private fun registerSmsReceiver() {
+        if (!isSmsReceiverRegistered) {
+            smsReceiver.registerSmsReceiver(application)
+            isSmsReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterSmsReceiver() {
+        if (isSmsReceiverRegistered) {
+            smsReceiver.unregisterSmsReceiver(application)
+            isSmsReceiverRegistered = false
+        }
     }
 
     private fun notifyUpdate() {
@@ -116,5 +146,12 @@ class RedirectListViewModel @Inject constructor(
 
             forwardModelRepository.deleteForwardModelById(id)
         }
+    }
+
+    override fun onCleared() {
+        observedGlobalModel.removeObserver(globalModelObserver)
+        observedForwardModels.removeObserver(forwardModelsObserver)
+        unregisterSmsReceiver()
+        super.onCleared()
     }
 }

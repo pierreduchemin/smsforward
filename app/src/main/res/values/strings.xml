@@ -14,6 +14,10 @@
     <string name="addredirect_info_add">Add</string>
     <string name="addredirect_info_sms_redirect_confirmation">SMS redirected from %1$s to %2$s</string>
     <string name="addredirect_info_enable_regex_mode">Enable regex mode</string>
+    <string name="addredirect_info_source_sim">Incoming SIM</string>
+    <string name="addredirect_info_any_sim">Any SIM</string>
+    <string name="addredirect_info_sim_slot">SIM %1$d</string>
+    <string name="addredirect_info_sim_slot_with_name">SIM %1$d — %2$s</string>
     <string name="addredirect_warning_permission_refused">The application need to access and send SMS in order to redirect</string>
     <string name="addredirect_error_source_and_redirection_must_be_different">Source and destination must differs</string>
     <string name="addredirect_error_empty_source">Empty source</string>

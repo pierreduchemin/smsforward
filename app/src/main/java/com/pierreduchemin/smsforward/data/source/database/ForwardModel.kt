@@ -27,4 +27,12 @@ data class ForwardModel(
 
     @ColumnInfo
     var isRegex: Boolean = false,
-)
+
+    @ColumnInfo
+    var sourceSubscriptionId: Int? = null,
+) {
+    fun matchesSubscription(subscriptionId: Int?, filterBySubscription: Boolean): Boolean =
+        !filterBySubscription ||
+                sourceSubscriptionId == null ||
+                sourceSubscriptionId == subscriptionId
+}

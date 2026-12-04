@@ -11,6 +11,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.TextView
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +26,7 @@ import androidx.navigation.fragment.findNavController
 import com.google.android.material.snackbar.Snackbar
 import com.pierreduchemin.smsforward.R
 import com.pierreduchemin.smsforward.data.ContactModelRepository
+import com.pierreduchemin.smsforward.data.SimModel
 import com.pierreduchemin.smsforward.databinding.AddRedirectsFragmentBinding
 import com.pierreduchemin.smsforward.presentation.PermissionRegisterer
 import dagger.hilt.android.AndroidEntryPoint
@@ -40,20 +43,17 @@ class AddRedirectFragment : Fragment(), AddRedirectSubscriber {
         object Enabled: ButtonState
     }
 
-    private val requiredPermissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        arrayOf(
-            Manifest.permission.SEND_SMS,
-            Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.READ_CONTACTS,
-            Manifest.permission.POST_NOTIFICATIONS,
-        )
-    } else {
-        arrayOf(
-            Manifest.permission.SEND_SMS,
-            Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.READ_CONTACTS,
-        )
-    }
+    private val requiredPermissions = buildList {
+        add(Manifest.permission.SEND_SMS)
+        add(Manifest.permission.RECEIVE_SMS)
+        add(Manifest.permission.READ_CONTACTS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+            add(Manifest.permission.READ_PHONE_STATE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }.toTypedArray()
 
     private lateinit var ui: AddRedirectsFragmentBinding
     private val viewModel: AddRedirectViewModel by viewModels()
@@ -79,6 +79,7 @@ class AddRedirectFragment : Fragment(), AddRedirectSubscriber {
             it.registerForPermission(this)
             askPermission(requiredPermissions)
         } ?: Log.e(TAG, "Not able to ask for permission") // TODO: manage error with error view
+        viewModel.refreshActiveSimModels()
 
         viewModel.buttonState.observe(requireActivity()) {
             setButtonState(it)
@@ -103,6 +104,9 @@ class AddRedirectFragment : Fragment(), AddRedirectSubscriber {
             } else {
                 setNormalMode()
             }
+        }
+        viewModel.activeSimModels.observe(requireActivity()) {
+            setSimSelector(it)
         }
 
         return ui.root
@@ -137,22 +141,47 @@ class AddRedirectFragment : Fragment(), AddRedirectSubscriber {
         ui.btnAdvancedMode.setOnClickListener {
             viewModel.toggleMode()
         }
+        ui.spSourceSim.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                val simModels = viewModel.activeSimModels.value.orEmpty()
+                viewModel.onSourceSimSelected(simModels.getOrNull(position - 1)?.subscriptionId)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {
+                viewModel.onSourceSimSelected(null)
+            }
+        }
     }
 
     private fun extracted() {
         registerForNumberPicker =
-            registerForActivityResult(ActivityResultContracts.PickContact()) {
-                ContactModelRepository.pickContact(requireContext())?.let {
-                    viewModel.onSourceRetrieved(it)
+            registerForActivityResult(ActivityResultContracts.PickContact()) { contactUri ->
+                contactUri?.let {
+                    val contact = ContactModelRepository.pickContact(requireContext(), it)
+                    if (contact == null) {
+                        showError(R.string.addredirect_error_invalid_source)
+                    } else {
+                        viewModel.onSourceRetrieved(contact)
+                    }
                 }
             }
     }
 
     private fun extracted2() {
         registerForNumberPicker2 =
-            registerForActivityResult(ActivityResultContracts.PickContact()) {
-                ContactModelRepository.pickContact(requireContext())?.let {
-                    viewModel.onDestinationRetrieved(it)
+            registerForActivityResult(ActivityResultContracts.PickContact()) { contactUri ->
+                contactUri?.let {
+                    val contact = ContactModelRepository.pickContact(requireContext(), it)
+                    if (contact == null) {
+                        showError(R.string.addredirect_error_invalid_destination)
+                    } else {
+                        viewModel.onDestinationRetrieved(contact)
+                    }
                 }
             }
     }
@@ -177,6 +206,10 @@ class AddRedirectFragment : Fragment(), AddRedirectSubscriber {
 
     override fun setRegisterForActivityResult(registerForActivityResult: ActivityResultLauncher<Array<String>>) {
         this.registerForPermissions = registerForActivityResult
+    }
+
+    override fun onPermissionsUpdated() {
+        viewModel.refreshActiveSimModels()
     }
 
     override fun setButtonState(buttonState: ButtonState) {
@@ -227,6 +260,37 @@ class AddRedirectFragment : Fragment(), AddRedirectSubscriber {
         ui.etSource.requestFocus()
         ui.etSource.inputType = EditorInfo.TYPE_CLASS_TEXT
         ui.btnAdvancedMode.setImageResource(R.drawable.ic_regex_24dp)
+    }
+
+    private fun setSimSelector(simModels: List<SimModel>) {
+        ui.llSourceSim.isVisible = simModels.size > 1
+        if (simModels.size <= 1) {
+            return
+        }
+
+        val labels = mutableListOf(getString(R.string.addredirect_info_any_sim))
+        labels += simModels.map {
+            if (it.displayName.isBlank()) {
+                getString(R.string.addredirect_info_sim_slot, it.simSlotIndex + 1)
+            } else {
+                getString(
+                    R.string.addredirect_info_sim_slot_with_name,
+                    it.simSlotIndex + 1,
+                    it.displayName,
+                )
+            }
+        }
+        ui.spSourceSim.adapter = ArrayAdapter(
+            requireContext(),
+            android.R.layout.simple_spinner_item,
+            labels,
+        ).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        val selectedIndex = simModels.indexOfFirst {
+            it.subscriptionId == viewModel.getSelectedSourceSubscriptionId()
+        }
+        ui.spSourceSim.setSelection(if (selectedIndex >= 0) selectedIndex + 1 else 0)
     }
 
     private fun hideKeyboardFrom(view: View) {
