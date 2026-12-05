@@ -9,6 +9,8 @@ import com.pierreduchemin.smsforward.R
 import com.pierreduchemin.smsforward.data.ContactModel
 import com.pierreduchemin.smsforward.data.ForwardModelRepository
 import com.pierreduchemin.smsforward.data.GlobalModelRepository
+import com.pierreduchemin.smsforward.data.SimModel
+import com.pierreduchemin.smsforward.data.SimModelRepository
 import com.pierreduchemin.smsforward.data.source.database.ForwardModel
 import com.pierreduchemin.smsforward.data.source.database.GlobalModel
 import com.pierreduchemin.smsforward.utils.PhoneNumberUtils
@@ -29,6 +31,7 @@ class AddRedirectViewModel @Inject constructor() : ViewModel() {
     val errorMessageRes = MutableLiveData<Int>()
     val isComplete = MutableLiveData<Boolean>()
     val isAdvancedModeEnabled = MutableLiveData<Boolean>()
+    val activeSimModels = MutableLiveData<List<SimModel>>()
 
     @Inject
     lateinit var globalModelRepository: GlobalModelRepository
@@ -118,7 +121,13 @@ class AddRedirectViewModel @Inject constructor() : ViewModel() {
         }
 
         runBlocking(Dispatchers.IO) {
-            val value = forwardModelRepository.countSameForwardModel(source, destination)
+            val filterBySubscription = activeSimModels.value.orEmpty().size > 1
+            val value = forwardModelRepository.countSameForwardModel(
+                source,
+                destination,
+                localForwardModel.sourceSubscriptionId,
+                filterBySubscription,
+            )
             if (!BuildConfig.DEBUG && value > 0L) {
                 errorMessageRes.postValue(R.string.addredirect_error_source_and_redirection_must_be_different)
                 return@runBlocking
@@ -163,6 +172,28 @@ class AddRedirectViewModel @Inject constructor() : ViewModel() {
                 currentGlobalModel.advancedMode = enabled
                 globalModelRepository.updateGlobalModel(currentGlobalModel)
             }
+        }
+    }
+
+    fun refreshActiveSimModels() {
+        val simModels = SimModelRepository.getActiveSimModels(application)
+        val selectedSubscriptionId = forwardModel?.sourceSubscriptionId
+        if (simModels.size <= 1 ||
+            selectedSubscriptionId != null &&
+            simModels.none { it.subscriptionId == selectedSubscriptionId }
+        ) {
+            forwardModel?.sourceSubscriptionId = null
+        }
+        activeSimModels.value = simModels
+    }
+
+    fun getSelectedSourceSubscriptionId(): Int? = forwardModel?.sourceSubscriptionId
+
+    fun onSourceSimSelected(subscriptionId: Int?) {
+        if (activeSimModels.value.orEmpty().size > 1) {
+            forwardModel?.sourceSubscriptionId = subscriptionId
+        } else {
+            forwardModel?.sourceSubscriptionId = null
         }
     }
 }

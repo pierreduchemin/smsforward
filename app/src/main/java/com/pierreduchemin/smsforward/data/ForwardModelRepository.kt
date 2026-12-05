@@ -12,8 +12,17 @@ class ForwardModelRepository(private val forwardModelDao: ForwardModelDao) :
     override fun getForwardModels() =
         forwardModelDao.getForwardModels()
 
-    override fun countSameForwardModel(from: String, to: String) =
-        forwardModelDao.countSameForwardModel(from, to)
+    override fun countSameForwardModel(
+        from: String,
+        to: String,
+        sourceSubscriptionId: Int?,
+        filterBySubscription: Boolean,
+    ) = forwardModelDao.countSameForwardModel(
+        from,
+        to,
+        sourceSubscriptionId,
+        filterBySubscription,
+    )
 
     override fun updateForwardModel(forwardModel: ForwardModel) {
         forwardModelDao.updateForwardModel(forwardModel)

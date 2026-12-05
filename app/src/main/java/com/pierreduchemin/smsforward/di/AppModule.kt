@@ -29,6 +29,7 @@ class AppModule {
                 SMSForwardDatabase::class.java,
                 "smsforward_database"
             )
+                .addMigrations(SMSForwardDatabase.MIGRATION_4_5)
                 .allowMainThreadQueries()
                 .fallbackToDestructiveMigration()
                 .build()

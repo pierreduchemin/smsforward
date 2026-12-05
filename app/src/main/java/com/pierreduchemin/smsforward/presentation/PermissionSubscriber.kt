@@ -9,4 +9,6 @@ interface PermissionSubscriber {
     fun hasPermission(permissionString: String): Boolean
 
     fun askPermission(permissionsString: Array<String>)
+
+    fun onPermissionsUpdated()
 }

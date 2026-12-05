@@ -69,15 +69,13 @@ class RedirectListFragment : Fragment() {
         ui.vfEmpty.fabAddRedirectEmpty.setOnClickListener(fabAction)
         ui.vfContent.fabAddRedirect.setOnClickListener(fabAction)
         ui.vfContent.swActivate.setOnClickListener {
-            viewModel.onRedirectionToggled()
+            viewModel.onRedirectionToggled(ui.vfContent.swActivate.isChecked)
         }
-        viewModel.ldButtonState.observe(requireActivity()) {
-            if (lastSwitchState != it) {
-                lastSwitchState = it
-                setSwitchState(it)
-            }
+        viewModel.ldButtonState.observe(viewLifecycleOwner) {
+            setSwitchState(it)
+            lastSwitchState = it
         }
-        viewModel.ldForwardsList.observe(requireActivity()) {
+        viewModel.ldForwardsList.observe(viewLifecycleOwner) {
             setList(it)
         }
         ui.toolbar.ivHelp.setOnClickListener {
@@ -94,7 +92,9 @@ class RedirectListFragment : Fragment() {
     }
 
     private fun setSwitchState(switchState: SwitchState) {
-        if (switchState == SwitchState.JustEnabled) {
+        if (switchState == SwitchState.JustEnabled &&
+            lastSwitchState != SwitchState.JustEnabled
+        ) {
             SdkUtils.vibrate(requireContext())
         }
         when (switchState) {

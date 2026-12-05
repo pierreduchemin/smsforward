@@ -75,6 +75,28 @@
 
                 </RelativeLayout>
 
+                <LinearLayout
+                        android:id="@+id/llSourceSim"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="24dp"
+                        android:layout_marginEnd="24dp"
+                        android:layout_marginBottom="20dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                    <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:labelFor="@id/spSourceSim"
+                            android:text="@string/addredirect_info_source_sim" />
+
+                    <Spinner
+                            android:id="@+id/spSourceSim"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+                </LinearLayout>
+
                 <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"

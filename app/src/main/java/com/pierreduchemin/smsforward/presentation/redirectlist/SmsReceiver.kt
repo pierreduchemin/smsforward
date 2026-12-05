@@ -4,8 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.provider.Telephony
 import android.provider.Telephony.Sms.Intents.SMS_RECEIVED_ACTION
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -20,6 +22,7 @@ class SmsReceiver : BroadcastReceiver() {
 
     companion object {
         private val TAG by lazy { SmsReceiver::class.java.simpleName }
+        private const val LEGACY_EXTRA_SUBSCRIPTION_INDEX = "subscription"
     }
 
     @Inject
@@ -66,14 +69,44 @@ class SmsReceiver : BroadcastReceiver() {
         }
 
         val first = messagesFromIntent.first()
+        val sourceSubscriptionId = getSourceSubscriptionId(intent)
         if (first.isEmail) {
-            redirectionManager.onSmsReceived(context, first.emailFrom, message)
+            redirectionManager.onSmsReceived(
+                context,
+                first.emailFrom,
+                message,
+                sourceSubscriptionId,
+            )
         } else {
             redirectionManager.onSmsReceived(
                 context,
                 PhoneNumberUtils.toUnifiedNumber(context, first.displayOriginatingAddress),
-                message
+                message,
+                sourceSubscriptionId,
             )
+        }
+    }
+
+    private fun getSourceSubscriptionId(intent: Intent): Int? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1) {
+            return null
+        }
+
+        val legacySubscriptionId = intent.getIntExtra(
+            LEGACY_EXTRA_SUBSCRIPTION_INDEX,
+            SubscriptionManager.INVALID_SUBSCRIPTION_ID,
+        )
+        val subscriptionId =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                intent.getIntExtra(
+                    SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX,
+                    legacySubscriptionId,
+                )
+            } else {
+                legacySubscriptionId
+            }
+        return subscriptionId.takeUnless {
+            it == SubscriptionManager.INVALID_SUBSCRIPTION_ID
         }
     }
 }
